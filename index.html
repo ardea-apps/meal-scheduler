@@ -1,0 +1,540 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meal Scheduler</title>
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<style>
+  * { box-sizing: border-box; }
+  :root { color-scheme: light; --ink: #29271f; --muted: #686258; --green: #294d3e; --line: #ddd8ce; --paper: #fffefa; }
+  body { margin: 0; background: #f5f2ea; color: var(--ink); font: 1rem/1.5 system-ui, sans-serif; }
+  header { background: var(--green); color: white; }
+  .wrap { max-width: 1120px; margin: auto; padding-inline: clamp(16px, 4vw, 44px); }
+  header .wrap { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 16px; padding-block: 26px; }
+  h1, h2 { font-family: Georgia, serif; line-height: 1.15; margin: 0; }
+  h1 { font-size: clamp(2.4rem, 6vw, 3.5rem); letter-spacing: -.035em; }
+  h2 { font-size: 1.65rem; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .85fr); gap: 20px; align-items: start; padding-block: 24px 40px; }
+  section { min-width: 0; background: var(--paper); border: 1px solid var(--line); padding: clamp(15px, 3vw, 24px); border-radius: 14px; }
+  p { margin: 8px 0; }
+  label, .hint, button { font-size: .9rem; }
+  label { display: block; font-weight: 650; }
+  label > :is(input, textarea, select) { display: block; width: 100%; margin-top: 4px; }
+  input, textarea, select, button { font-family: inherit; border: 1px solid #aaa497; border-radius: 7px; }
+  input, textarea, select { background: white; color: var(--ink); font-size: 1rem; min-height: 42px; padding: 7px 9px; min-width: 0; }
+  textarea { resize: vertical; }
+  button { font-weight: 650; color: var(--green); background: white; padding: 8px 12px; min-height: 40px; cursor: pointer; }
+  button:hover { background: #f1f6ef; }
+  button:disabled { opacity: .5; cursor: default; }
+  :focus-visible { outline: 3px solid #b8723f; outline-offset: 2px; }
+  #serve { width: auto; }
+  .equipment { border-block: 1px solid var(--line); margin: 16px 0; padding: 12px 0; }
+  .equipment h3 { font-size: 1rem; margin: 0; }
+  #equipment-toggle { background: #e8f0e7; }
+  #equipment-toggle:hover { background: #dbe9d9; }
+  .hint { color: var(--muted); }
+  #equipment-list { display: flex; flex-wrap: wrap; gap: 7px; margin-block: 10px; }
+  .equipment-item { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 8px; }
+  .equipment-item span { padding-inline: 9px; overflow-wrap: anywhere; }
+  .equipment-item button { border: 0; border-left: 1px solid var(--line); border-radius: 0 7px 7px 0; }
+  .add-equipment { display: flex; gap: 8px; }
+  .add-equipment input { flex: 1; }
+  fieldset { min-width: 0; margin: 0 0 14px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px 12px; }
+  legend { font-weight: 750; padding: 0 5px; }
+  .dish-grid { display: grid; grid-template-columns: minmax(0, 1fr) 86px; gap: 9px 12px; }
+  .wide { grid-column: 1 / -1; }
+  .dish-actions { margin-top: 8px; display: flex; justify-content: end; }
+  .remove { border-color: transparent; }
+  .section-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .section-head button { flex-shrink: 0; }
+  #plans { grid-column: 1 / -1; }
+  .plan-actions { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 20px; }
+  .plan-actions form { display: flex; flex: 1 1 280px; align-items: end; gap: 8px; }
+  .plan-actions label { flex: 1; min-width: 0; }
+  .plan-transfer { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .plan-transfer-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  #timeline { list-style: none; margin: 14px 0 0; padding: 0; }
+  #timeline li { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 10px; padding: 11px 0; border-top: 1px solid var(--line); break-inside: avoid; }
+  .start { color: var(--green); font-weight: 750; font-variant-numeric: tabular-nums; }
+  .meta { color: var(--muted); font-size: .9rem; }
+  .name, .meta, .notes { overflow-wrap: anywhere; }
+  .notes { margin: 4px 0 0; white-space: pre-wrap; }
+  [hidden] { display: none !important; }
+  @media (max-width: 780px) { main { grid-template-columns: minmax(0, 1fr); } }
+  @media print {
+    body, header { background: white; color: black; }
+    header .wrap { padding-block: 0 12px; }
+    h1 { font-size: 30px; }
+    main { display: block; padding-block: 0; }
+    #plans, #editor, #serving-control, button { display: none; }
+    #schedule { border: none; padding: 0; }
+  }
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1>Meal Scheduler</h1>
+  <label id="serving-control">Serving time<input id="serve" type="time" value="18:00" required></label>
+</div></header>
+<main class="wrap">
+  <section id="plans" aria-labelledby="plans-title">
+    <div class="section-head"><h2 id="plans-title">Meal plans</h2><button id="new-plan" type="button">New plan</button></div>
+    <div class="plan-actions">
+      <form id="save-plan-form">
+        <label>Plan name<input id="plan-name" type="text" maxlength="100" placeholder="e.g. Sunday dinner" required></label>
+        <button type="submit">Save plan</button>
+      </form>
+      <form id="open-plan-form">
+        <label>Saved plans<select id="saved-plans"></select></label>
+        <button id="open-plan" type="submit" disabled>Open plan</button>
+      </form>
+    </div>
+    <p class="hint">Saved plans stay in this browser. Save a plan before starting over if you want to use it again.</p>
+    <div class="plan-transfer">
+      <p class="hint">Using another device? Export your saved plans, send the downloaded file to that device, then import it there.</p>
+      <div class="plan-transfer-actions">
+        <button id="export-plans" type="button" disabled>Export saved plans</button>
+        <button id="import-plans" type="button">Import saved plans</button>
+        <input id="import-plans-file" type="file" accept=".json,application/json" hidden>
+      </div>
+    </div>
+    <p id="plan-status" class="hint" role="status" hidden></p>
+  </section>
+  <section id="editor" aria-labelledby="dishes-title">
+    <div class="section-head"><h2 id="dishes-title">Dishes</h2><button id="add-dish" type="button">Add dish</button></div>
+    <p class="hint">Enter cooking or reheating minutes. Put temperatures, preheating, or other instructions in the notes.</p>
+    <div class="equipment">
+      <h3>Equipment list</h3>
+      <p class="hint">List the appliances or other equipment you want to schedule separately, such as an oven or a grill. Choose equipment on each dish to prevent two dishes from using it at the same time. Dishes marked Unassigned can cook at the same time as other dishes.</p>
+      <button id="equipment-toggle" type="button" aria-expanded="false" aria-controls="equipment-controls">Show equipment list</button>
+      <div id="equipment-controls" hidden>
+        <div id="equipment-list"></div>
+        <form id="equipment-form" class="add-equipment">
+          <input id="equipment-name" aria-label="New equipment name" placeholder="e.g. Oven 2" maxlength="60" required>
+          <button type="submit">Add equipment</button>
+        </form>
+        <p id="equipment-status" class="hint" role="status"></p>
+      </div>
+    </div>
+    <div id="dish-list"></div>
+  </section>
+  <section id="schedule" aria-labelledby="schedule-title">
+    <div class="section-head"><h2 id="schedule-title">Schedule</h2><button id="print" type="button" disabled>Print schedule</button></div>
+    <p id="schedule-status" class="hint" role="status"></p>
+    <ol id="timeline"></ol>
+  </section>
+</main>
+<template id="dish-template">
+  <fieldset>
+    <legend></legend>
+    <div class="dish-grid">
+      <label>Dish<input data-field="name" type="text" placeholder="e.g. Roast potatoes" maxlength="100"></label>
+      <label>Minutes<input data-field="minutes" type="number" min="1" max="1440" step="1" inputmode="numeric"></label>
+      <label class="wide">Equipment<select data-field="equipment"></select></label>
+      <label class="wide">Notes<textarea data-field="notes" rows="2" placeholder="Optional"></textarea></label>
+    </div>
+    <div class="dish-actions"><button class="remove" type="button">Remove dish</button></div>
+  </fieldset>
+</template>
+<script>
+'use strict';
+
+const storageKey = 'meal-scheduler-v1';
+const savedPlansKey = 'meal-scheduler-saved-plans-v1';
+const backupFormat = 'meal-scheduler-saved-plans';
+const backupVersion = 1;
+const maxPlanNameLength = 100;
+const blankDish = () => ({name: '', minutes: '', equipment: '', notes: ''});
+const defaults = {
+  serving: '18:00',
+  equipment: ['Oven 1', 'Oven 2', 'Microwave', 'Air Fryer'],
+  dishes: [blankDish()]
+};
+
+function loadPlan() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(storageKey));
+    if (stored) return stored;
+  } catch {
+    // Start with a blank plan when browser storage is unavailable.
+  }
+  return {serving: defaults.serving, equipment: [...defaults.equipment], dishes: [blankDish()]};
+}
+
+let plan = loadPlan();
+const serving = document.querySelector('#serve');
+const dishList = document.querySelector('#dish-list');
+const equipmentToggle = document.querySelector('#equipment-toggle');
+const equipmentControls = document.querySelector('#equipment-controls');
+const equipmentList = document.querySelector('#equipment-list');
+const equipmentInput = document.querySelector('#equipment-name');
+const equipmentStatus = document.querySelector('#equipment-status');
+const scheduleStatus = document.querySelector('#schedule-status');
+const timeline = document.querySelector('#timeline');
+const printButton = document.querySelector('#print');
+const planName = document.querySelector('#plan-name');
+const savedPlansSelect = document.querySelector('#saved-plans');
+const openPlanButton = document.querySelector('#open-plan');
+const planStatus = document.querySelector('#plan-status');
+const exportPlansButton = document.querySelector('#export-plans');
+const importPlansButton = document.querySelector('#import-plans');
+const importPlansFile = document.querySelector('#import-plans-file');
+const clock = new Intl.DateTimeFormat('en-US', {hour: 'numeric', minute: '2-digit', timeZone: 'UTC'});
+
+function readSavedPlans() {
+  return JSON.parse(localStorage.getItem(savedPlansKey)) ?? [];
+}
+
+function showPlanStatus(message) {
+  planStatus.hidden = false;
+  planStatus.textContent = message;
+}
+
+function renderSavedPlans(savedPlans, selected = '') {
+  const placeholder = savedPlans.length ? 'Choose a plan' : 'No saved plans yet';
+  savedPlansSelect.replaceChildren(new Option(placeholder, ''), ...savedPlans.map(entry => new Option(entry.name, entry.name)));
+  savedPlansSelect.value = selected;
+  savedPlansSelect.disabled = !savedPlans.length;
+  openPlanButton.disabled = !savedPlansSelect.value;
+  exportPlansButton.disabled = !savedPlans.length;
+}
+
+function isSavedPlan(entry) {
+  if (typeof entry?.name !== 'string' || !entry.name.trim() ||
+      entry.name !== entry.name.trim() || entry.name.length > maxPlanNameLength) return false;
+  const saved = entry.plan;
+  return typeof saved?.serving === 'string' && /^(?:(?:[01]\d|2[0-3]):[0-5]\d)?$/.test(saved.serving) &&
+    Array.isArray(saved.equipment) && saved.equipment.every(name => typeof name === 'string') &&
+    Array.isArray(saved.dishes) && saved.dishes.every(dish =>
+      typeof dish?.name === 'string' && typeof dish.minutes === 'string' &&
+      typeof dish.notes === 'string' && typeof dish.equipment === 'string' &&
+      (!dish.equipment || saved.equipment.includes(dish.equipment)));
+}
+
+function mergeSavedPlans(existing, incoming) {
+  const merged = [...existing];
+  const byName = new Map(existing.map(entry => [entry.name.toLowerCase(), entry]));
+  // Reserve the incoming names so a renamed copy cannot take an original name from the same file.
+  const incomingNames = new Set(incoming.map(entry => entry.name.toLowerCase()));
+  for (const entry of incoming) {
+    const content = JSON.stringify(entry.plan);
+    let name = entry.name;
+    let number = 2;
+    let key = name.toLowerCase();
+    while (byName.has(key) && JSON.stringify(byName.get(key).plan) !== content) {
+      do {
+        const suffix = ' (' + number + ')';
+        name = entry.name.slice(0, maxPlanNameLength - suffix.length).trimEnd() + suffix;
+        key = name.toLowerCase();
+        number++;
+      } while (incomingNames.has(key) && !byName.has(key));
+    }
+    if (!byName.has(key)) {
+      const copy = {name, plan: entry.plan};
+      merged.push(copy);
+      byName.set(key, copy);
+    }
+  }
+  return merged;
+}
+
+function dishHasDetails(dish) {
+  return Boolean(dish.name.trim() || dish.minutes || dish.notes.trim() || dish.equipment);
+}
+
+function canReplaceCurrentPlan(message) {
+  return (!plan.dishes.some(dishHasDetails) && plan.serving === defaults.serving) || window.confirm(message);
+}
+
+function showCurrentPlan() {
+  serving.value = plan.serving;
+  equipmentInput.value = '';
+  equipmentStatus.textContent = '';
+  renderDishes();
+  refreshEquipment();
+  refreshSchedule();
+}
+
+function clockLabel(minutes) {
+  const day = Math.floor(minutes / 1440);
+  const time = clock.format((minutes - day * 1440) * 60000);
+  if (day === -1) return time + ' (previous day)';
+  if (day < -1) return time + ' (' + Math.abs(day) + ' days earlier)';
+  return time;
+}
+
+function buildSchedule(dishes, deadline) {
+  const bookedUntil = new Map();
+  // Place short jobs nearest serving time so earlier dishes spend less time waiting.
+  return [...dishes].sort((a, b) => a.minutes - b.minutes).map(dish => {
+    const finish = bookedUntil.get(dish.equipment) ?? deadline;
+    const start = finish - Number(dish.minutes);
+    if (dish.equipment) bookedUntil.set(dish.equipment, start);
+    return {...dish, start, finish};
+  }).sort((a, b) => a.start - b.start || a.finish - b.finish);
+}
+
+function append(parent, tag, value, className = '') {
+  const node = document.createElement(tag);
+  node.className = className;
+  node.textContent = value;
+  parent.append(node);
+  return node;
+}
+
+function refreshSchedule() {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(plan));
+  } catch {
+    // The scheduler also works when browser storage is unavailable.
+  }
+  timeline.replaceChildren();
+  printButton.disabled = true;
+  if (!plan.serving) {
+    scheduleStatus.textContent = 'Choose a serving time.';
+    return;
+  }
+
+  const dishes = plan.dishes.filter(dishHasDetails);
+  if (!dishes.length) {
+    scheduleStatus.textContent = 'Enter a dish and its cooking time to see when to start.';
+    return;
+  }
+  if (dishes.some(dish => !dish.name.trim() || !/^\d+$/.test(dish.minutes) || dish.minutes < 1 || dish.minutes > 1440)) {
+    scheduleStatus.textContent = 'Give each dish a name and a cooking time from 1 to 1,440 whole minutes.';
+    return;
+  }
+
+  const [hour, minute] = plan.serving.split(':').map(Number);
+  const deadline = hour * 60 + minute;
+  scheduleStatus.textContent = 'Serve at ' + clockLabel(deadline);
+  for (const dish of buildSchedule(dishes, deadline)) {
+    const item = append(timeline, 'li', '');
+    append(item, 'div', clockLabel(dish.start), 'start');
+    const information = append(item, 'div', '');
+    append(information, 'strong', dish.name.trim(), 'name');
+    const equipment = dish.equipment ? dish.equipment + ' · ' : '';
+    const wait = deadline - dish.finish;
+    const holding = wait ? ' · ' + wait + ' min before serving' : '';
+    append(information, 'div', equipment + 'Finish ' + clockLabel(dish.finish) + holding, 'meta');
+    if (dish.notes.trim()) append(information, 'p', dish.notes.trim(), 'notes');
+  }
+  printButton.disabled = false;
+}
+
+function fillEquipment(select, selected) {
+  select.replaceChildren(new Option('Unassigned', ''), ...plan.equipment.map(name => new Option(name, name)));
+  select.value = selected;
+}
+
+function refreshEquipment() {
+  equipmentList.replaceChildren();
+  plan.equipment.forEach(name => {
+    const item = append(equipmentList, 'div', '', 'equipment-item');
+    append(item, 'span', name);
+    const remove = append(item, 'button', '×');
+    remove.type = 'button';
+    remove.setAttribute('aria-label', 'Remove ' + name);
+    remove.onclick = () => {
+      plan.equipment = plan.equipment.filter(option => option !== name);
+      for (const dish of plan.dishes) {
+        if (dish.equipment === name) dish.equipment = '';
+      }
+      equipmentStatus.textContent = name + ' removed. Any dishes using it are now unassigned.';
+      refreshEquipment();
+      equipmentInput.focus();
+      refreshSchedule();
+    };
+  });
+  dishList.querySelectorAll('select').forEach((select, index) => fillEquipment(select, plan.dishes[index].equipment));
+}
+
+function renderDishes() {
+  dishList.replaceChildren();
+  plan.dishes.forEach((dish, index) => {
+    const row = document.querySelector('#dish-template').content.firstElementChild.cloneNode(true);
+    row.querySelector('legend').textContent = 'Dish ' + (index + 1);
+    row.querySelectorAll('[data-field]').forEach(input => {
+      const field = input.dataset.field;
+      if (field === 'equipment') fillEquipment(input, dish.equipment);
+      else input.value = dish[field];
+      input.addEventListener(field === 'equipment' ? 'change' : 'input', () => {
+        dish[field] = input.value;
+        refreshSchedule();
+      });
+    });
+    row.querySelector('.remove').onclick = () => {
+      plan.dishes.splice(index, 1);
+      renderDishes();
+      document.querySelector('#add-dish').focus();
+      refreshSchedule();
+    };
+    dishList.append(row);
+  });
+}
+
+serving.addEventListener('input', () => {
+  plan.serving = serving.value;
+  refreshSchedule();
+});
+document.querySelector('#add-dish').onclick = () => {
+  plan.dishes.push(blankDish());
+  renderDishes();
+  dishList.lastElementChild.querySelector('input').focus();
+  refreshSchedule();
+};
+equipmentToggle.onclick = () => {
+  const show = equipmentControls.hidden;
+  equipmentControls.hidden = !show;
+  equipmentToggle.setAttribute('aria-expanded', String(show));
+  equipmentToggle.textContent = show ? 'Hide equipment list' : 'Show equipment list';
+};
+document.querySelector('#equipment-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const name = equipmentInput.value.trim();
+  if (!name || plan.equipment.some(option => option.toLowerCase() === name.toLowerCase())) {
+    equipmentStatus.textContent = name ? 'This equipment is already listed.' : 'Enter an equipment name.';
+    return;
+  }
+  plan.equipment.push(name);
+  equipmentInput.value = '';
+  equipmentStatus.textContent = name + ' added.';
+  refreshEquipment();
+  refreshSchedule();
+});
+printButton.onclick = () => window.print();
+
+document.querySelector('#new-plan').onclick = () => {
+  if (!canReplaceCurrentPlan('Start a new plan? Any unsaved changes to the current plan will be lost.')) return;
+  plan = {serving: defaults.serving, equipment: [...plan.equipment], dishes: [blankDish()]};
+  planName.value = '';
+  savedPlansSelect.value = '';
+  openPlanButton.disabled = true;
+  showCurrentPlan();
+  dishList.querySelector('input').focus();
+  showPlanStatus('New plan started. Your equipment list is ready to reuse.');
+};
+
+document.querySelector('#save-plan-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const name = planName.value.trim();
+  if (!name) {
+    showPlanStatus('Enter a name for this meal plan.');
+    planName.focus();
+    return;
+  }
+  try {
+    const savedPlans = readSavedPlans();
+    const existing = savedPlans.find(entry => entry.name.toLowerCase() === name.toLowerCase());
+    if (existing && !window.confirm('Replace the saved plan “' + existing.name + '”?')) return;
+    const updated = savedPlans.map(entry => entry === existing ? {name, plan} : entry);
+    if (!existing) updated.push({name, plan});
+    localStorage.setItem(savedPlansKey, JSON.stringify(updated));
+    planName.value = name;
+    renderSavedPlans(updated, name);
+    showPlanStatus('Saved “' + name + '”.');
+  } catch {
+    showPlanStatus('Could not save this plan. Check whether browser storage is available.');
+  }
+});
+
+savedPlansSelect.addEventListener('change', () => {
+  openPlanButton.disabled = !savedPlansSelect.value;
+});
+document.querySelector('#open-plan-form').addEventListener('submit', event => {
+  event.preventDefault();
+  let saved;
+  try {
+    saved = readSavedPlans().find(entry => entry.name === savedPlansSelect.value);
+  } catch {
+    showPlanStatus('Could not read saved plans from this browser.');
+    return;
+  }
+  if (!saved) {
+    showPlanStatus('This plan is no longer available.');
+    return;
+  }
+  if (JSON.stringify(plan) !== JSON.stringify(saved.plan) &&
+      !canReplaceCurrentPlan('Open “' + saved.name + '”? Any unsaved changes to the current plan will be lost.')) return;
+  plan = saved.plan;
+  planName.value = saved.name;
+  showCurrentPlan();
+  showPlanStatus('Opened “' + saved.name + '”.');
+});
+
+exportPlansButton.onclick = () => {
+  try {
+    const plans = readSavedPlans();
+    if (!plans.length) {
+      showPlanStatus('Save a plan before exporting.');
+      return;
+    }
+    const exportedAt = new Date().toISOString();
+    const timestamp = exportedAt.slice(0, 19).replaceAll(':', '-') + 'Z';
+    const filename = 'Meal_Scheduler_Plans_' + timestamp + '.json';
+    const backup = {format: backupFormat, version: backupVersion, exportedAt, plans};
+    const file = new Blob([JSON.stringify(backup, null, 2)], {type: 'application/json'});
+    const link = document.createElement('a');
+    const url = URL.createObjectURL(file);
+    link.href = url;
+    link.download = filename;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    // Give mobile browsers time to start reading the file.
+    window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    showPlanStatus('Export ready. Look for ' + filename + ' in your downloads.');
+  } catch {
+    showPlanStatus('Could not export saved plans from this browser.');
+  }
+};
+
+importPlansButton.onclick = () => importPlansFile.click();
+importPlansFile.addEventListener('change', async () => {
+  const file = importPlansFile.files[0];
+  importPlansFile.value = '';
+  if (!file) return;
+  importPlansButton.disabled = true;
+  try {
+    let backup;
+    try {
+      backup = JSON.parse(await file.text());
+    } catch {
+      showPlanStatus('Could not read this file. Choose the JSON file exported by Meal Scheduler.');
+      return;
+    }
+    if (backup?.format !== backupFormat || backup.version !== backupVersion ||
+        !Array.isArray(backup.plans) || !backup.plans.every(isSavedPlan)) {
+      showPlanStatus('This file is not a supported Meal Scheduler export.');
+      return;
+    }
+    const existing = readSavedPlans();
+    const merged = mergeSavedPlans(existing, backup.plans);
+    const added = merged.length - existing.length;
+    if (!added) {
+      showPlanStatus(backup.plans.length ? 'These plans are already saved here.' : 'This file contains no saved plans.');
+      return;
+    }
+    localStorage.setItem(savedPlansKey, JSON.stringify(merged));
+    renderSavedPlans(merged, savedPlansSelect.value);
+    showPlanStatus(added === 1 ? 'Imported 1 plan. Find it under Saved plans.' :
+      'Imported ' + added + ' plans. Find them under Saved plans.');
+  } catch {
+    showPlanStatus('Could not save imported plans. Check whether browser storage is available.');
+  } finally {
+    importPlansButton.disabled = false;
+  }
+});
+
+try {
+  renderSavedPlans(readSavedPlans());
+} catch {
+  renderSavedPlans([]);
+  showPlanStatus('Could not read saved plans from this browser.');
+}
+showCurrentPlan();
+</script>
+</body>
+</html>
